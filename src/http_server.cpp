@@ -121,7 +121,9 @@ int run_server(int port) {
             res.status = 404;
             return;
         }
-        res.set_header("Access-Control-Allow-Origin", allowed_origin);
+        // CORS is applied globally by set_post_routing_handler; setting it here
+        // too would emit a duplicate Access-Control-Allow-Origin header, which
+        // browsers reject ("contains multiple values '*, *'").
         res.set_header("Cache-Control", "no-cache");
 
         auto idx = std::make_shared<size_t>(0);

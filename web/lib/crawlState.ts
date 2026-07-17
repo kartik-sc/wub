@@ -33,6 +33,7 @@ export interface CrawlState {
   series: SeriesPoint[];
   pagerank: { iter: number; iterations: number; maxDelta: number };
   log: LogLine[];
+  logSeq: number;
   startTs?: number;
   endTs?: number;
   result?: CrawlResult;
@@ -49,6 +50,7 @@ export const initialState: CrawlState = {
   series: [],
   pagerank: { iter: 0, iterations: 30, maxDelta: 0 },
   log: [],
+  logSeq: 0,
 };
 
 type Action =
@@ -111,10 +113,10 @@ export function crawlReducer(state: CrawlState, action: Action): CrawlState {
   const startTs = state.startTs ?? ev.ts;
   const nextLog: LogLine[] = [
     ...state.log,
-    { id: state.log.length, type: ev.type, text: logText(ev), thread: ev.thread },
+    { id: state.logSeq, type: ev.type, text: logText(ev), thread: ev.thread },
   ].slice(-MAX_LOG);
 
-  const base = { ...state, startTs, log: nextLog };
+  const base = { ...state, startTs, log: nextLog, logSeq: state.logSeq + 1 };
 
   switch (ev.type) {
     case "config":

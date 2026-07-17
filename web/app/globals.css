@@ -1,46 +1,230 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------ *
+ *  CrawlScope design tokens
+ *  Dark is the hero theme (:root). `.light` on <html> flips the ramp.
+ * ------------------------------------------------------------------ */
 :root {
-  --bg: #0a0b0f;
-  --panel: #12141c;
-  --panel-2: #171a24;
-  --border: #232734;
-  --text: #e6e8ee;
-  --muted: #8b90a0;
+  --base: #07080c;
+  --base-2: #0a0c12;
+  --surface: #0f1118;
+  --surface-2: #14161f;
+  --surface-3: #191c27;
+  --glass: rgba(20, 22, 31, 0.6);
+  --line: #23273a;
+  --line-strong: #2e3346;
+  --ink: #e7e9f0;
+  --muted: #8b90a3;
+  --faint: #5a6072;
   --accent: #6ea8fe;
-  --accent-2: #a78bfa;
+  --accent-strong: #4b8cff;
+  --violet: #a78bfa;
+  --cyan: #5eead4;
+  --success: #7ee787;
+  --warn: #f2cc60;
+  --danger: #ff7b72;
+
+  /* Legacy aliases kept so untouched code (e.g. LiveCharts frame) still resolves */
+  --bg: var(--base);
+  --panel: var(--surface);
+  --panel-2: var(--surface-2);
+  --border: var(--line);
+  --text: var(--ink);
+  --accent-2: var(--violet);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 0 0 1px rgba(110, 168, 254, 0.12), 0 12px 40px rgba(75, 140, 255, 0.14);
+}
+
+.light {
+  --base: #f7f8fb;
+  --base-2: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #f4f6fa;
+  --surface-3: #eceff5;
+  --glass: rgba(255, 255, 255, 0.7);
+  --line: #e3e7ef;
+  --line-strong: #d3d8e3;
+  --ink: #0f1320;
+  --muted: #5c6377;
+  --faint: #9aa1b2;
+  --accent: #3b7bff;
+  --accent-strong: #2f6bff;
+  --violet: #7c5cff;
+  --cyan: #12b3a0;
+  --success: #1f9d55;
+  --warn: #b7791f;
+  --danger: #e5484d;
+  --shadow-2: 0 8px 30px rgba(20, 30, 60, 0.1);
+  --shadow-glow: 0 0 0 1px rgba(59, 123, 255, 0.14), 0 12px 40px rgba(59, 123, 255, 0.12);
+}
+
+/* Map tokens into Tailwind v4 so `bg-surface`, `text-muted`, `rounded-panel`… work */
+@theme inline {
+  --color-base: var(--base);
+  --color-base-2: var(--base-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-violet: var(--violet);
+  --color-cyan: var(--cyan);
+  --color-success: var(--success);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --radius-panel: 16px;
+  --radius-lg: 12px;
+}
+
+* {
+  border-color: var(--line);
 }
 
 html,
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--base);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-}
-
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  overflow-x: hidden;
 }
 
 .mono {
-  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  font-family: var(--font-mono);
+  font-feature-settings: "ss01", "zero";
 }
 
+/* Frosted-glass panel used across the app */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+}
+
+/* Live indicator pulse (kept name-compatible with old code) */
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
-.pulse {
-  animation: pulse-dot 1s ease-in-out infinite;
+.pulse { animation: pulse-dot 1s ease-in-out infinite; }
+
+@keyframes ping-ring {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.ping-ring { animation: ping-ring 1.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+
+/* Shimmer for skeletons */
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ink) 8%, transparent), transparent);
+  animation: shimmer 1.6s infinite;
 }
 
-/* thin scrollbars for the event feed */
+/* Animated gradient text for the wordmark */
+@keyframes flow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.text-gradient {
+  background: linear-gradient(100deg, var(--accent), var(--violet), var(--cyan), var(--accent));
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: flow 8s ease infinite;
+}
+
+/* Slow-drifting aurora used by <Backdrop /> */
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(4%, -3%, 0) scale(1.08); }
+  66% { transform: translate3d(-3%, 4%, 0) scale(0.96); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+.aurora { animation: drift 24s ease-in-out infinite; }
+
+/* thin scrollbars */
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #2a2f3d; border-radius: 4px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
+.scroll-thin::-webkit-scrollbar-thumb:hover { background: var(--faint); }
 .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+/* Custom range slider */
+input[type="range"].cs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  outline: none;
+}
+input[type="range"].cs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent);
+  transition: transform 0.15s ease;
+}
+input[type="range"].cs-range::-webkit-slider-thumb:hover { transform: scale(1.15); }
+input[type="range"].cs-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--accent);
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
