@@ -42,9 +42,17 @@ std::string Downloader::download(const std::string& url) {
                      "Mozilla/5.0 (X11; Linux x86_64) WebCrawler/1.0");
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-    
+
+    // Restrict to http(s) so redirects can't reach file://, gopher://, etc.
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+
+    // SSRF guard: reject connections to private/reserved IPs (server policy).
+    curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, prereq_guard);
+
     CURLcode res = curl_easy_perform(curl);
     
     if (res != CURLE_OK) {

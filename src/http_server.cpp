@@ -38,6 +38,8 @@ int run_server(int port) {
     safety.max_pages_limit = env_int("MAX_PAGES_LIMIT", 50);
     safety.max_threads_limit = env_int("MAX_THREADS_LIMIT", 8);
     safety.allow_private = env_str("CRAWLSCOPE_ALLOW_PRIVATE", "0") == "1";
+    // Propagate the SSRF policy to the Downloader's per-connection guard.
+    set_allow_private(safety.allow_private);
     RateLimiter rate_limiter(env_int("RATE_LIMIT_PER_MIN", 10));
 
     JobManager jobs(env_int("MAX_CONCURRENT_JOBS", 2));
