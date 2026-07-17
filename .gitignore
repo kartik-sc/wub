@@ -1,0 +1,18 @@
+# Build output
+build/
+build_wsl/
+
+# Debug dumps (created at runtime by DumpUtils)
+outputs/
+
+# Generated CSV reports and metrics
+crawled_pages.csv
+pagerank_results.csv
+metrics.csv
+metrics_report.html
+
+# Editor / OS cruft
+.vscode/
+.idea/
+*.swp
+.DS_Store

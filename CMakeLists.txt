@@ -52,15 +52,6 @@ target_link_libraries(crawler PRIVATE
 # Include curl headers
 target_include_directories(crawler PRIVATE ${CURL_INCLUDE_DIRS})
 
-# Build-time toggle for debug dump outputs (defines DEBUG_DUMP)
-option(ENABLE_DUMP "Enable debug dump outputs (defines DEBUG_DUMP)" ON)
-
-if(ENABLE_DUMP)
-    target_compile_definitions(crawler PRIVATE DEBUG_DUMP=1)
-else()
-    target_compile_definitions(crawler PRIVATE DEBUG_DUMP=0)
-endif()
-
 # Compiler flags
 if(UNIX)
     target_compile_options(crawler PRIVATE -Wall -Wextra -O2)

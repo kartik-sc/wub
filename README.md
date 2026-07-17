@@ -5,7 +5,7 @@ A high-performance, lock-free web crawler written in C++17 that discovers and an
 ## Features
 
 - **Multithreaded Architecture** - Configurable worker thread pool for concurrent page crawling
-- **Lock-Free Design** - Thread-local buffers minimize synchronization overhead and contention
+- **Low-Contention Design** - Thread-local buffers keep the crawl hot path off shared locks; only the URL frontier is synchronized
 - **Link Extraction** - Automatically extracts and resolves relative/absolute URLs from HTML
 - **Domain Graph Analysis** - Builds inter-domain link graph from crawled content
 - **PageRank Computation** - Calculates domain importance using iterative PageRank algorithm (30 iterations)
@@ -96,14 +96,18 @@ The crawler generates two CSV files in the current directory:
 
 ### `crawled_pages.csv`
 
-Contains metadata for each page crawled:
+Contains one row per discovered domain with its outgoing inter-domain link
+count and how many of its pages were crawled:
 
 ```
-url,domain,outgoing_link_count
-https://example.com/page1,example.com,15
-https://example.com/page2,example.com,8
-https://other.com/page,other.com,5
+domain,outgoing_links,visit_count
+example.com,15,3
+other.com,5,1
+third.com,2,1
 ```
+
+`outgoing_links` counts unique **inter-domain** destinations (self-links are
+excluded); `visit_count` is the number of pages crawled on that domain.
 
 ### `pagerank_results.csv`
 
@@ -133,11 +137,13 @@ Higher scores indicate more important domains based on link structure.
 
 ### Design Philosophy
 
-**Lock-Free Concurrency**: Each worker thread maintains its own buffer for the domain graph and visit counts. This eliminates lock contention and improves throughput. After all threads complete, the main thread merges all buffers into a global graph.
+**Thread-Local Buffers**: Each worker thread maintains its own buffer for the domain graph and visit counts, so the crawl hot path takes no locks on shared graph state. After all threads complete, the main thread merges the buffers (by set-union) into a global graph.
 
-**Minimal Locking**: Only the URL frontier queue uses mutex protection. All other operations are completely lock-free.
+**Minimal Locking**: Only the URL frontier is synchronized — a single mutex plus a condition variable guard the work queue, the visited set, and termination detection. All graph accumulation happens lock-free in thread-local buffers.
 
-**Atomic Counters**: Page tracking and progress monitoring uses atomic integers for thread-safe counters without locks.
+**Clean Termination**: Workers block on the condition variable instead of busy-waiting. The frontier detects completion when the queue is drained *and* every worker is simultaneously idle, then releases all workers — so the crawl exits cleanly even when the reachable frontier is smaller than `max_pages`.
+
+**Atomic Counters**: Page tracking and the crawl budget use atomic integers for thread-safe counting without locks.
 
 ## PageRank Algorithm
 
