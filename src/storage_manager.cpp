@@ -5,6 +5,7 @@
 #include <iostream>
 #include <cmath>
 #include <iomanip>
+#include <algorithm>
 
 void StorageManager::init(int num_threads)
 {
@@ -62,9 +63,9 @@ void StorageManager::add_page(int thread_id, const std::string &domain,
     buffer.local_domains.insert(domain);
 }
 
-void StorageManager::merge_all_buffers()
+void StorageManager::merge_all_buffers(EventSink &sink)
 {
-    std::cout << "\n[INFO] Merging thread-local buffers..." << std::endl;
+    sink.emit(CrawlEvent("merge_started", {{"threads", static_cast<long long>(thread_buffers.size())}}));
 
     for (const auto &buffer : thread_buffers)
     {
@@ -82,7 +83,7 @@ void StorageManager::merge_all_buffers()
         }
     }
 
-    std::cout << "[INFO] Merged " << link_graph.size() << " unique domains" << std::endl;
+    sink.emit(CrawlEvent("merge_completed", {{"domains", static_cast<long long>(link_graph.size())}}));
 
 #if DEBUG_DUMP
     // Dump per-thread local buffers (one file per thread)
@@ -116,10 +117,8 @@ void StorageManager::merge_all_buffers()
 #endif
 }
 
-void StorageManager::compute_pagerank(int iterations /*= 30*/)
+void StorageManager::compute_pagerank(EventSink &sink, int iterations /*= 30*/)
 {
-    std::cout << "\n[INFO] Computing PageRank (" << iterations << " iterations)..." << std::endl;
-
     // 1) Build the full node set (keys + all destinations)
     std::unordered_set<std::string> nodes;
     nodes.reserve(link_graph.size() * 2);
@@ -135,11 +134,14 @@ void StorageManager::compute_pagerank(int iterations /*= 30*/)
     size_t N = nodes.size();
     if (N == 0)
     {
-        std::cout << "[WARNING] No nodes to rank" << std::endl;
+        sink.emit(CrawlEvent("pagerank_completed", {{"nodes", 0}, {"sum", 0.0}}));
         return;
     }
 
-    std::cout << "[INFO] Total nodes (including destination-only): " << N << std::endl;
+    sink.emit(CrawlEvent("pagerank_started", {
+        {"nodes", static_cast<long long>(N)},
+        {"iterations", iterations},
+    }));
 
     // 2) Initialize pagerank for every node
     pagerank.clear();
@@ -216,18 +218,33 @@ void StorageManager::compute_pagerank(int iterations /*= 30*/)
             }
         }
 
+        // Measure convergence: largest rank change this iteration.
+        double max_delta = 0.0;
+        for (const auto &kv : new_pr)
+        {
+            double prev = pagerank.count(kv.first) ? pagerank[kv.first] : 0.0;
+            max_delta = std::max(max_delta, std::fabs(kv.second - prev));
+        }
+
         // Commit
         pagerank.swap(new_pr);
+
+        sink.emit(CrawlEvent("pagerank_iteration", {
+            {"iter", iter + 1},
+            {"iterations", iterations},
+            {"max_delta", max_delta},
+        }));
     }
 
-    std::cout << "[INFO] PageRank computation complete" << std::endl;
-    std::cout << "[INFO] Sum of all PageRank scores: " << std::fixed << std::setprecision(6);
     double total = 0.0;
     for (const auto &kv : pagerank)
     {
         total += kv.second;
     }
-    std::cout << total << std::endl;
+    sink.emit(CrawlEvent("pagerank_completed", {
+        {"nodes", static_cast<long long>(N)},
+        {"sum", total},
+    }));
 
 #if DEBUG_DUMP
     DumpUtils::dump_pagerank(pagerank);
@@ -284,6 +301,54 @@ int StorageManager::get_visit_count(const std::string &domain) const
 {
     auto it = visit_count.find(domain);
     return (it != visit_count.end()) ? it->second : 0;
+}
+
+nlohmann::json StorageManager::export_result_json() const
+{
+    nlohmann::json result;
+    result["nodes"] = nlohmann::json::array();
+    result["edges"] = nlohmann::json::array();
+
+    // pagerank holds every node (keys + destination-only nodes). If PageRank
+    // was never run, fall back to the link_graph keys so the graph still renders.
+    if (!pagerank.empty())
+    {
+        for (const auto &[domain, score] : pagerank)
+        {
+            auto lg = link_graph.find(domain);
+            long long outdeg = (lg != link_graph.end()) ? static_cast<long long>(lg->second.size()) : 0;
+            auto vc = visit_count.find(domain);
+            result["nodes"].push_back({
+                {"domain", domain},
+                {"pagerank", score},
+                {"visit_count", vc != visit_count.end() ? vc->second : 0},
+                {"outdegree", outdeg},
+            });
+        }
+    }
+    else
+    {
+        for (const auto &[domain, links] : link_graph)
+        {
+            auto vc = visit_count.find(domain);
+            result["nodes"].push_back({
+                {"domain", domain},
+                {"pagerank", 0.0},
+                {"visit_count", vc != visit_count.end() ? vc->second : 0},
+                {"outdegree", static_cast<long long>(links.size())},
+            });
+        }
+    }
+
+    for (const auto &[source, targets] : link_graph)
+    {
+        for (const auto &target : targets)
+        {
+            result["edges"].push_back({{"source", source}, {"target", target}});
+        }
+    }
+
+    return result;
 }
 
 void StorageManager::dump_debug_outputs()

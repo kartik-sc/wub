@@ -1,14 +1,30 @@
 #include "downloader.h"
 #include "utils.h"
+#include "safety.h"
 #include <curl/curl.h>
 #include <regex>
 #include <iostream>
 
 // libcurl write callback
-size_t Downloader::write_callback(void* contents, size_t size, 
+size_t Downloader::write_callback(void* contents, size_t size,
                                   size_t nmemb, std::string* userp) {
     userp->append((char*)contents, size * nmemb);
     return size * nmemb;
+}
+
+// SSRF guard invoked by libcurl after DNS resolution but before connecting.
+// Runs for the initial request AND every redirect, so discovered/redirected
+// URLs cannot reach private or reserved IPs when the server policy forbids it.
+static int prereq_guard(void* /*clientp*/, char* conn_primary_ip,
+                        char* /*conn_local_ip*/, int /*primary_port*/,
+                        int /*local_port*/) {
+    if (allow_private_enabled()) {
+        return CURL_PREREQFUNC_OK;
+    }
+    if (conn_primary_ip && ip_literal_is_private(conn_primary_ip)) {
+        return CURL_PREREQFUNC_ABORT;
+    }
+    return CURL_PREREQFUNC_OK;
 }
 
 std::string Downloader::download(const std::string& url) {

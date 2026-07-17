@@ -6,18 +6,16 @@
 
 void ThreadManager::start(int num_threads, int max_pages,
                           const std::string& seed_url,
-                          StorageManager& storage_manager) {
+                          StorageManager& storage_manager,
+                          EventSink& event_sink) {
     max_pages_limit.store(max_pages);
-    
-    std::cout << "\n╔════════════════════════════════════════════════════════╗" << std::endl;
-    std::cout << "║      MULTITHREADED WEB CRAWLER (Lock-Free)            ║" << std::endl;
-    std::cout << "╚════════════════════════════════════════════════════════╝" << std::endl;
-    std::cout << "\n[CONFIG]" << std::endl;
-    std::cout << "  Seed URL:     " << seed_url << std::endl;
-    std::cout << "  Max Pages:    " << max_pages << std::endl;
-    std::cout << "  Threads:      " << num_threads << std::endl;
-    std::cout << "  Mode:         Thread-local buffers + minimal locking" << std::endl;
-    std::cout << "\n[STARTING CRAWL]" << std::endl;
+    sink = &event_sink;
+
+    sink->emit(CrawlEvent("config", {
+        {"seed_url", seed_url},
+        {"max_pages", max_pages},
+        {"num_threads", num_threads},
+    }));
 
     frontier.init(seed_url, num_threads);
 
@@ -27,17 +25,19 @@ void ThreadManager::start(int num_threads, int max_pages,
                            std::ref(storage_manager));
     }
 
-    // Print progress every second until the crawl finishes.
+    // Sample crawl progress ~4x/sec for the live visualization.
     progress_thread = std::thread([this]() {
         while (!stop_progress.load()) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
             if (stop_progress.load()) {
                 break;
             }
-            std::cout << "[PROGRESS] Pages: " << pages_crawled.load()
-                      << "/" << max_pages_limit.load()
-                      << " | Queue: " << frontier.queue_size()
-                      << " | Visited: " << frontier.visited_count() << std::endl;
+            sink->emit(CrawlEvent("queue_sample", {
+                {"pages", pages_crawled.load()},
+                {"max_pages", max_pages_limit.load()},
+                {"queue", static_cast<long long>(frontier.queue_size())},
+                {"visited", static_cast<long long>(frontier.visited_count())},
+            }));
         }
     });
 }
@@ -45,6 +45,8 @@ void ThreadManager::start(int num_threads, int max_pages,
 void ThreadManager::worker_loop(int thread_id, StorageManager& storage_manager) {
     Downloader downloader;
     Parser parser;
+
+    sink->emit(CrawlEvent("thread_started", {}, thread_id));
 
     std::string url;
 
@@ -68,19 +70,23 @@ void ThreadManager::worker_loop(int thread_id, StorageManager& storage_manager) 
             break;
         }
 
-        std::cout << "[T" << thread_id << "] Downloading: " << url << std::endl;
+        sink->emit(CrawlEvent("fetch_started", {{"url", url}}, thread_id));
 
         std::string html = downloader.download(url);
         if (html.empty()) {
-            std::cout << "[T" << thread_id << "] Failed to download: " << url << std::endl;
+            sink->emit(CrawlEvent("fetch_failed", {{"url", url}}, thread_id));
             continue;
         }
 
         std::string domain = downloader.get_domain(url);
-        std::cout << "[T" << thread_id << "] Downloaded (" << html.size()
-                  << " bytes) from domain: " << domain << std::endl;
-
         std::vector<std::string> links = parser.extract_links(html, url);
+
+        sink->emit(CrawlEvent("fetch_completed", {
+            {"url", url},
+            {"domain", domain},
+            {"bytes", static_cast<long long>(html.size())},
+            {"links", static_cast<long long>(links.size())},
+        }, thread_id));
 
         // Store outgoing edges in this thread's private buffer (no locking).
         storage_manager.add_page(thread_id, domain, links);
@@ -91,7 +97,7 @@ void ThreadManager::worker_loop(int thread_id, StorageManager& storage_manager) 
         pages_crawled.fetch_add(1);
     }
 
-    std::cout << "[T" << thread_id << "] Thread finished" << std::endl;
+    sink->emit(CrawlEvent("thread_finished", {}, thread_id));
 }
 
 void ThreadManager::wait_completion() {
@@ -113,8 +119,9 @@ void ThreadManager::wait_completion() {
     DumpUtils::dump_visited(frontier.copy_visited());
 #endif
 
-    std::cout << "\n[CRAWL COMPLETE]" << std::endl;
-    std::cout << "Total pages crawled: " << pages_crawled.load() << std::endl;
+    if (sink) {
+        sink->emit(CrawlEvent("crawl_completed", {{"pages", pages_crawled.load()}}));
+    }
 }
 
 void ThreadManager::dump_frontier_and_visited() {

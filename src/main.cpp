@@ -3,9 +3,12 @@
 #include <chrono>
 #include <iomanip>
 #include <fstream>
+#include <cstdlib>
 #include <curl/curl.h>
 #include <thread_manager.h>
 #include <storage_manager.h>
+#include <event.h>
+#include <http_server.h>
 
 void print_usage(const char* program_name) {
     std::cout << "\n╔═══════════════════════════════════════════════════════════╗" << std::endl;
@@ -25,6 +28,27 @@ void print_usage(const char* program_name) {
 }
 
 int main(int argc, char* argv[]) {
+    // Server mode: crawler serve [--port N]  (PORT env also honored)
+    if (argc >= 2 && std::string(argv[1]) == "serve") {
+        int port = 8080;
+        if (const char* port_env = std::getenv("PORT")) {
+            try { port = std::stoi(port_env); } catch (...) {}
+        }
+        for (int i = 2; i + 1 < argc; ++i) {
+            if (std::string(argv[i]) == "--port") {
+                try { port = std::stoi(argv[i + 1]); } catch (...) {}
+            }
+        }
+
+        if (curl_global_init(CURL_GLOBAL_ALL) != 0) {
+            std::cerr << "[ERROR] Failed to initialize libcurl" << std::endl;
+            return 1;
+        }
+        int rc = run_server(port);
+        curl_global_cleanup();
+        return rc;
+    }
+
     if (argc != 4) {
         print_usage(argv[0]);
         return 1;
@@ -79,14 +103,17 @@ int main(int argc, char* argv[]) {
     // Initialize storage
     StorageManager storage;
     storage.init(num_threads);
-    
+
+    // CLI uses the console sink, preserving the original terminal output.
+    ConsoleEventSink sink;
+
     // Crawling - measure time
     std::cout << "\n[TIMING] Starting crawling..." << std::endl;
     auto crawl_start = std::chrono::high_resolution_clock::now();
-    
+
     // Start crawling
     ThreadManager crawler;
-    crawler.start(num_threads, max_pages, seed_url, storage);
+    crawler.start(num_threads, max_pages, seed_url, storage, sink);
     
     // Wait for all threads to complete
     crawler.wait_completion();
@@ -106,7 +133,7 @@ int main(int argc, char* argv[]) {
     std::cout << "\n[TIMING] Starting domain counting..." << std::endl;
     auto domain_count_start = std::chrono::high_resolution_clock::now();
     
-    storage.merge_all_buffers();
+    storage.merge_all_buffers(sink);
     
     auto domain_count_end = std::chrono::high_resolution_clock::now();
     auto domain_count_duration = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -118,7 +145,7 @@ int main(int argc, char* argv[]) {
     std::cout << "\n[TIMING] Starting PageRank computation..." << std::endl;
     auto pagerank_start = std::chrono::high_resolution_clock::now();
     
-    storage.compute_pagerank(30);
+    storage.compute_pagerank(sink, 30);
     
     auto pagerank_end = std::chrono::high_resolution_clock::now();
     auto pagerank_duration = std::chrono::duration_cast<std::chrono::milliseconds>(

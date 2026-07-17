@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <numeric>
+#include "event.h"
 
 /**
  * Per-thread local buffer for graph data
@@ -49,21 +50,28 @@ public:
      * Merge all thread-local buffers into global graph
      * Call AFTER all threads complete
      */
-    void merge_all_buffers();
-    
+    void merge_all_buffers(EventSink& sink);
+
     /**
      * Compute PageRank using iterative algorithm
+     * @param sink Sink that receives per-iteration events
      * @param iterations Number of iterations (default 30)
      */
-    void compute_pagerank(int iterations = 30);
-    
+    void compute_pagerank(EventSink& sink, int iterations = 30);
+
     /**
      * Export results to CSV files
      * @param crawled_file Output file for crawled pages
      * @param ranking_file Output file for PageRank results
      */
-    void export_to_csv(const std::string& crawled_file, 
+    void export_to_csv(const std::string& crawled_file,
                        const std::string& ranking_file);
+
+    /**
+     * Export the merged graph + ranking as JSON for the web API:
+     * { nodes:[{domain,pagerank,visit_count,outdegree}], edges:[{source,target}] }
+     */
+    nlohmann::json export_result_json() const;
 
     /**
      * Dump all debug outputs (thread buffers, merged graph, domain stats, PageRank)

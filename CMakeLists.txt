@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.14)
 project(WebCrawler)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -7,6 +7,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Find required packages
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
+
+# Header-only dependencies fetched at configure time
+include(FetchContent)
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+)
+FetchContent_MakeAvailable(json)
+
+set(HTTPLIB_REQUIRE_OPENSSL OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_REQUIRE_ZLIB OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(httplib
+    URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.18.3.tar.gz
+)
+FetchContent_MakeAvailable(httplib)
 
 # Include directories
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -31,6 +45,10 @@ set(SOURCES
     "${CMAKE_SOURCE_DIR}/src/utils.cpp"
     "${CMAKE_SOURCE_DIR}/src/main.cpp"
     "${CMAKE_SOURCE_DIR}/src/DumpUtils.cpp"
+    "${CMAKE_SOURCE_DIR}/src/event.cpp"
+    "${CMAKE_SOURCE_DIR}/src/job_manager.cpp"
+    "${CMAKE_SOURCE_DIR}/src/http_server.cpp"
+    "${CMAKE_SOURCE_DIR}/src/safety.cpp"
 )
 
 # Verify source files exist
@@ -44,9 +62,11 @@ endforeach()
 add_executable(crawler ${SOURCES})
 
 # Link libraries
-target_link_libraries(crawler PRIVATE 
+target_link_libraries(crawler PRIVATE
     ${CURL_LIBRARIES}
     Threads::Threads
+    nlohmann_json::nlohmann_json
+    httplib::httplib
 )
 
 # Include curl headers

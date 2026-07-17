@@ -9,23 +9,26 @@
 #include "storage_manager.h"
 #include "downloader.h"
 #include "parser.h"
+#include "event.h"
 
 /**
- * Manages worker thread pool
- * No locking - threads pull work from URLFrontier independently
+ * Manages the worker thread pool. Workers pull URLs from the URLFrontier and
+ * emit structured pipeline events into the provided EventSink.
  */
 class ThreadManager {
 public:
     /**
-     * Start crawling with worker threads
+     * Start crawling with worker threads.
      * @param num_threads Number of worker threads
      * @param max_pages Maximum pages to crawl
      * @param seed_url Starting URL
      * @param storage_manager Storage manager instance
+     * @param sink Sink that receives pipeline events (console or SSE queue)
      */
-    void start(int num_threads, int max_pages, 
+    void start(int num_threads, int max_pages,
                const std::string& seed_url,
-               StorageManager& storage_manager);
+               StorageManager& storage_manager,
+               EventSink& sink);
     
     /**
      * Wait for all threads to complete
@@ -46,11 +49,12 @@ private:
     std::vector<std::thread> workers;
     std::thread progress_thread;
     URLFrontier frontier;
+    EventSink* sink = nullptr;
     std::atomic<int> pages_crawled{0};   // pages successfully downloaded (for reporting)
     std::atomic<int> pages_started{0};   // download slots claimed (bounds work to max_pages)
     std::atomic<int> max_pages_limit{0};
     std::atomic<bool> stop_progress{false};
-    
+
     /**
      * Worker thread main loop
      * @param thread_id ID of this thread
