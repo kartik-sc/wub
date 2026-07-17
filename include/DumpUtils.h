@@ -24,7 +24,7 @@ void dump_thread_local_buffer(
     int thread_id,
     const std::string& out_dir = "outputs/crawl");
 
-void dump_edge_list(const std::unordered_map<std::string, std::vector<std::string>>& graph,
+void dump_edge_list(const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
                     const std::string& out_dir = "outputs/graph");
 
 void dump_domain_stats(const std::unordered_map<std::string, size_t>& visit_count,

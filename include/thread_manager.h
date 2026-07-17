@@ -4,6 +4,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <atomic>
 #include "url_frontier.h"
 #include "storage_manager.h"
 #include "downloader.h"
@@ -43,9 +44,12 @@ public:
 
 private:
     std::vector<std::thread> workers;
+    std::thread progress_thread;
     URLFrontier frontier;
-    std::atomic<int> pages_crawled{0};
+    std::atomic<int> pages_crawled{0};   // pages successfully downloaded (for reporting)
+    std::atomic<int> pages_started{0};   // download slots claimed (bounds work to max_pages)
     std::atomic<int> max_pages_limit{0};
+    std::atomic<bool> stop_progress{false};
     
     /**
      * Worker thread main loop

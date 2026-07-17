@@ -12,7 +12,7 @@
  * No locking - each thread has its own buffer
  */
 struct ThreadLocalBuffer {
-    std::unordered_map<std::string, std::vector<std::string>> local_graph;
+    std::unordered_map<std::string, std::unordered_set<std::string>> local_graph;
     std::unordered_map<std::string, int> local_visit_count;
     std::unordered_set<std::string> local_domains;
 };
@@ -92,7 +92,7 @@ private:
     std::vector<ThreadLocalBuffer> thread_buffers;
     
     // Merged graph after all threads complete
-    std::unordered_map<std::string, std::vector<std::string>> link_graph;
+    std::unordered_map<std::string, std::unordered_set<std::string>> link_graph;
     std::unordered_map<std::string, int> visit_count;
     std::unordered_map<std::string, double> pagerank;
     

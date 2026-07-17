@@ -89,7 +89,7 @@ void dump_thread_local_buffer(const std::vector<std::pair<std::string, std::stri
     }
 }
 
-void dump_edge_list(const std::unordered_map<std::string, std::vector<std::string>>& graph,
+void dump_edge_list(const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
                     const std::string& out_dir) {
     fs::path dir(out_dir);
     ensure_directory(dir);
@@ -111,7 +111,7 @@ void dump_edge_list(const std::unordered_map<std::string, std::vector<std::strin
 
     for (const auto& src : sources) {
         const auto& dests = graph.at(src);
-        std::vector<std::string> dcopy = dests;
+        std::vector<std::string> dcopy(dests.begin(), dests.end());
         std::sort(dcopy.begin(), dcopy.end());
         for (const auto& dst : dcopy) {
             out << src << ',' << dst << '\n';

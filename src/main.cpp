@@ -3,6 +3,7 @@
 #include <chrono>
 #include <iomanip>
 #include <fstream>
+#include <curl/curl.h>
 #include <thread_manager.h>
 #include <storage_manager.h>
 
@@ -68,6 +69,13 @@ int main(int argc, char* argv[]) {
 
 
     
+    // Initialize libcurl once, before any worker thread is spawned.
+    // libcurl requires a single-threaded global init prior to concurrent use.
+    if (curl_global_init(CURL_GLOBAL_ALL) != 0) {
+        std::cerr << "[ERROR] Failed to initialize libcurl" << std::endl;
+        return 1;
+    }
+
     // Initialize storage
     StorageManager storage;
     storage.init(num_threads);
@@ -154,6 +162,7 @@ int main(int argc, char* argv[]) {
     std::cout << "    - crawled_pages.csv" << std::endl;
     std::cout << "    - pagerank_results.csv" << std::endl;
     std::cout << std::endl;
-    
+
+    curl_global_cleanup();
     return 0;
 }

@@ -21,8 +21,10 @@ void StorageManager::add_page(int thread_id, const std::string &domain,
 {
     auto &buffer = thread_buffers[thread_id];
 
-    // Extract domains from outgoing links
-    std::vector<std::string> outgoing_domains;
+    // Accumulate outgoing edges for this domain. Using set-union (not assignment)
+    // means visiting multiple pages of the same domain adds their links instead
+    // of overwriting the previous page's links.
+    auto &edges = buffer.local_graph[domain];
     for (const auto &link : outgoing_links)
     {
         // Extract domain from URL
@@ -48,14 +50,14 @@ void StorageManager::add_page(int thread_id, const std::string &domain,
 
         domain_from_link = Utils::to_lowercase(domain_from_link);
 
-        if (!domain_from_link.empty())
+        // Skip empties and self-loops (domain linking to itself adds no
+        // inter-domain authority signal at domain granularity).
+        if (!domain_from_link.empty() && domain_from_link != domain)
         {
-            outgoing_domains.push_back(domain_from_link);
+            edges.insert(domain_from_link);
         }
     }
 
-    // Store in thread-local buffer
-    buffer.local_graph[domain] = outgoing_domains;
     buffer.local_visit_count[domain]++;
     buffer.local_domains.insert(domain);
 }
@@ -66,10 +68,11 @@ void StorageManager::merge_all_buffers()
 
     for (const auto &buffer : thread_buffers)
     {
-        // Merge graph
+        // Merge graph by set-union so edges from different threads that crawled
+        // the same domain are combined instead of overwriting each other.
         for (const auto &[domain, links] : buffer.local_graph)
         {
-            link_graph[domain] = links;
+            link_graph[domain].insert(links.begin(), links.end());
         }
 
         // Merge visit counts
